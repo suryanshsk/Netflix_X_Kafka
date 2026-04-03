@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kafka × Netflix — How 10 Lakh People Watch Together</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Bebas+Neue&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050508;
+    --surface: #0d0d14;
+    --card: #111118;
+    --border: #1e1e2e;
+    --accent: #e50914;
+    --kafka: #00d4aa;
+    --rabbit: #ff6b35;
+    --gold: #f5c518;
+    --text: #e8e8f0;
+    --muted: #7070a0;
+    --glow-r: rgba(229,9,20,0.3);
+    --glow-k: rgba(0,212,170,0.3);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    overflow-x: hidden;
+  }
+
+  /* ── HERO ── */
+  #hero {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    padding: 2rem;
+    text-align: center;
+  }
+  .grid-bg {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(229,9,20,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(229,9,20,0.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+    animation: gridMove 20s linear infinite;
+  }
+  @keyframes gridMove {
+    0% { background-position: 0 0; }
+    100% { background-position: 60px 60px; }
+  }
+  .hero-badge {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--accent);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    border: 1px solid var(--accent);
+    padding: 0.3rem 1rem;
+    border-radius: 2px;
+    margin-bottom: 2rem;
+    animation: fadeIn 1s ease;
+  }
+  h1.hero-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(3rem, 10vw, 8rem);
+    line-height: 0.9;
+    letter-spacing: 2px;
+    animation: slideUp 1s ease 0.2s both;
+  }
+  h1.hero-title span { color: var(--accent); }
+  h1.hero-title em {
+    font-style: normal;
+    color: var(--kafka);
+    display: block;
+  }
+  .hero-sub {
+    margin-top: 1.5rem;
+    font-size: 1.1rem;
+    color: var(--muted);
+    max-width: 600px;
+    line-height: 1.7;
+    animation: slideUp 1s ease 0.4s both;
+  }
+  .hero-cta {
+    margin-top: 3rem;
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    animation: slideUp 1s ease 0.6s both;
+  }
+  .btn {
+    padding: 0.8rem 2rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.85rem;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-decoration: none;
+    display: inline-block;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 30px var(--glow-r); }
+  .btn-outline { background: transparent; color: var(--kafka); border: 1px solid var(--kafka); }
+  .btn-outline:hover { background: var(--kafka); color: #000; }
+  .scroll-hint {
+    position: absolute; bottom: 2rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 2px;
+    animation: bounce 2s infinite;
+  }
+  @keyframes bounce { 0%,100%{transform:translateY(0)} 50%{transform:translateY(8px)} }
+  @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+  @keyframes slideUp { from{opacity:0;transform:translateY(30px)} to{opacity:1;transform:translateY(0)} }
+
+  /* ── SECTION COMMON ── */
+  section { padding: 5rem 2rem; max-width: 1100px; margin: 0 auto; }
+  .section-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+  }
+  h2.section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(2.5rem, 6vw, 5rem);
+    line-height: 1;
+    margin-bottom: 1.5rem;
+  }
+  h2.section-title span { color: var(--kafka); }
+
+  /* ── PROBLEM CARDS ── */
+  .problem-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1.5rem;
+    margin-top: 3rem;
+  }
+  .p-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 2rem 1.5rem;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.3s, border-color 0.3s;
+    cursor: default;
+  }
+  .p-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0;
+    height: 3px;
+    background: var(--accent);
+    transform: scaleX(0);
+    transition: transform 0.3s;
+  }
+  .p-card:hover { transform: translateY(-4px); border-color: var(--accent); }
+  .p-card:hover::before { transform: scaleX(1); }
+  .p-card .icon { font-size: 2.5rem; margin-bottom: 1rem; }
+  .p-card h3 { font-family: 'Space Mono', monospace; font-size: 0.9rem; color: var(--gold); margin-bottom: 0.5rem; }
+  .p-card p { font-size: 0.85rem; color: var(--muted); line-height: 1.6; }
+
+  /* ── KAFKA ARCHITECTURE INTERACTIVE ── */
+  #architecture { max-width: 1100px; }
+  .arch-wrapper {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2rem;
+    margin-top: 2rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .arch-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--kafka);
+    letter-spacing: 3px;
+    margin-bottom: 2rem;
+    text-transform: uppercase;
+  }
+  /* Flow diagram */
+  .flow-diagram {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    flex-wrap: wrap;
+    justify-content: center;
+    position: relative;
+    margin: 1rem 0 2rem;
+  }
+  .flow-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    position: relative;
+  }
+  .flow-box {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    padding: 1rem 1.5rem;
+    border-radius: 4px;
+    text-align: center;
+    min-width: 110px;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .flow-box::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: var(--kafka);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .flow-node.active .flow-box {
+    border-color: var(--kafka);
+    box-shadow: 0 0 20px var(--glow-k);
+  }
+  .flow-node.active .flow-box::after { opacity: 0.05; }
+  .flow-box .node-icon { font-size: 1.8rem; margin-bottom: 0.3rem; }
+  .flow-box .node-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--kafka);
+    letter-spacing: 1px;
+  }
+  .flow-box .node-name {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text);
+    margin-top: 0.2rem;
+  }
+  .flow-arrow {
+    width: 50px;
+    height: 2px;
+    background: var(--border);
+    position: relative;
+    flex-shrink: 0;
+    transition: background 0.3s;
+  }
+  .flow-arrow::after {
+    content: '▶';
+    position: absolute;
+    right: -8px;
+    top: -8px;
+    font-size: 0.7rem;
+    color: var(--border);
+    transition: color 0.3s;
+  }
+  .flow-arrow.active { background: var(--kafka); }
+  .flow-arrow.active::after { color: var(--kafka); }
+
+  /* Packets animation */
+  .packet {
+    position: absolute;
+    width: 10px; height: 10px;
+    background: var(--kafka);
+    border-radius: 50%;
+    top: -4px;
+    box-shadow: 0 0 8px var(--kafka);
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  /* Info panel */
+  .info-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--kafka);
+    padding: 1.5rem;
+    margin-top: 1rem;
+    min-height: 80px;
+    transition: all 0.3s;
+  }
+  .info-panel h4 {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--kafka);
+    margin-bottom: 0.5rem;
+  }
+  .info-panel p {
+    font-size: 0.85rem;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  /* ── NETFLIX SIMULATION ── */
+  #simulation {
+    max-width: 1100px;
+  }
+  .sim-container {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 2rem;
+    margin-top: 2rem;
+  }
+  .sim-controls {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 2rem;
+    align-items: center;
+  }
+  .sim-btn {
+    padding: 0.6rem 1.5rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s;
+  }
+  .sim-btn.start { background: var(--accent); color: #fff; }
+  .sim-btn.start:hover { box-shadow: 0 4px 20px var(--glow-r); }
+  .sim-btn.reset { background: transparent; color: var(--muted); border: 1px solid var(--border); }
+  .sim-btn.reset:hover { border-color: var(--muted); color: var(--text); }
+  .user-count-display {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.8rem;
+    color: var(--gold);
+  }
+  .sim-stage {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr 1fr;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+    align-items: start;
+  }
+  @media(max-width:600px) { .sim-stage { grid-template-columns: 1fr; } }
+  .sim-column {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 1rem;
+  }
+  .sim-col-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 2px;
+    color: var(--muted);
+    margin-bottom: 1rem;
+    text-transform: uppercase;
+  }
+  .users-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+  }
+  .user-dot {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: all 0.3s;
+  }
+  .user-dot.active { background: var(--accent); box-shadow: 0 0 6px var(--glow-r); }
+
+  .topic-visual {
+    min-height: 120px;
+    position: relative;
+  }
+  .partition-row {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  .partition-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+    width: 60px;
+    padding-top: 3px;
+  }
+  .partition-slots {
+    display: flex;
+    gap: 3px;
+    flex: 1;
+  }
+  .msg-slot {
+    width: 20px; height: 20px;
+    background: var(--border);
+    border-radius: 2px;
+    transition: all 0.3s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.5rem;
+    color: transparent;
+  }
+  .msg-slot.filled {
+    background: var(--kafka);
+    color: #000;
+    font-weight: bold;
+    box-shadow: 0 0 6px var(--glow-k);
+  }
+
+  .consumer-list { display: flex; flex-direction: column; gap: 0.5rem; }
+  .consumer-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    padding: 0.4rem;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    transition: all 0.3s;
+  }
+  .consumer-item.active {
+    border-color: var(--kafka);
+    color: var(--kafka);
+    background: rgba(0,212,170,0.05);
+  }
+  .consumer-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: all 0.3s;
+    flex-shrink: 0;
+  }
+  .consumer-item.active .consumer-dot {
+    background: var(--kafka);
+    box-shadow: 0 0 6px var(--kafka);
+  }
+
+  /* Stats bar */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+    border-top: 1px solid var(--border);
+    padding-top: 1.5rem;
+  }
+  .stat-item { text-align: center; }
+  .stat-value {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2.2rem;
+    color: var(--kafka);
+    display: block;
+    transition: all 0.3s;
+  }
+  .stat-value.red { color: var(--accent); }
+  .stat-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  /* ── TOPICS EXPLORER ── */
+  #topics { max-width: 1100px; }
+  .topics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+    margin-top: 2rem;
+  }
+  .topic-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 1.5rem;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .topic-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--kafka);
+    transform: scaleX(0);
+    transition: transform 0.3s;
+    transform-origin: left;
+  }
+  .topic-card:hover { border-color: var(--kafka); transform: translateY(-2px); }
+  .topic-card:hover::before { transform: scaleX(1); }
+  .topic-card.expanded { border-color: var(--kafka); background: rgba(0,212,170,0.03); }
+  .topic-card.expanded::before { transform: scaleX(1); }
+  .topic-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 0.5rem;
+  }
+  .topic-emoji { font-size: 1.8rem; }
+  .topic-name {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--kafka);
+    display: block;
+    letter-spacing: 1px;
+  }
+  .topic-desc { font-size: 0.85rem; color: var(--muted); }
+  .topic-detail {
+    display: none;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.8rem;
+    color: var(--text);
+    line-height: 1.7;
+  }
+  .topic-card.expanded .topic-detail { display: block; }
+  .event-example {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 0.8rem;
+    margin-top: 0.8rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--kafka);
+    border-left: 2px solid var(--kafka);
+    white-space: pre;
+  }
+
+  /* ── COMPARISON ── */
+  #comparison { max-width: 1100px; }
+  .compare-table {
+    margin-top: 2rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 0;
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  @media(max-width:640px) { .compare-table { grid-template-columns: 1fr; } }
+  .compare-header {
+    background: var(--surface);
+    padding: 1rem 1.5rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+  .compare-header.kafka-col { color: var(--kafka); background: rgba(0,212,170,0.05); }
+  .compare-header.rabbit-col { color: var(--rabbit); background: rgba(255,107,53,0.05); }
+  .compare-row {
+    display: contents;
+  }
+  .compare-cell {
+    padding: 1rem 1.5rem;
+    font-size: 0.82rem;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    line-height: 1.5;
+    color: var(--muted);
+    vertical-align: top;
+  }
+  .compare-cell.feature { color: var(--text); font-weight: 600; font-size: 0.78rem; }
+  .compare-cell.kafka-val { color: var(--kafka); }
+  .compare-cell.rabbit-val { color: var(--rabbit); }
+
+  /* ── QUIZ ── */
+  #quiz { max-width: 700px; }
+  .quiz-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    padding: 2.5rem;
+    margin-top: 2rem;
+  }
+  .quiz-q {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.85rem;
+    line-height: 1.7;
+    color: var(--text);
+    margin-bottom: 2rem;
+  }
+  .quiz-q .q-num {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 3rem;
+    color: var(--accent);
+    display: block;
+    line-height: 1;
+  }
+  .quiz-options { display: flex; flex-direction: column; gap: 0.8rem; }
+  .quiz-opt {
+    padding: 1rem 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-align: left;
+    transition: all 0.2s;
+    display: flex;
+    gap: 0.8rem;
+    align-items: center;
+  }
+  .quiz-opt:hover:not([disabled]) { border-color: var(--kafka); color: var(--text); }
+  .quiz-opt.correct { background: rgba(0,212,170,0.1); border-color: var(--kafka); color: var(--kafka); }
+  .quiz-opt.wrong { background: rgba(229,9,20,0.1); border-color: var(--accent); color: var(--accent); }
+  .quiz-opt .opt-letter {
+    width: 20px; height: 20px;
+    border: 1px solid currentColor;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    flex-shrink: 0;
+  }
+  .quiz-feedback {
+    margin-top: 1.5rem;
+    padding: 1rem;
+    background: var(--surface);
+    border-left: 3px solid var(--kafka);
+    font-size: 0.82rem;
+    color: var(--muted);
+    display: none;
+    line-height: 1.6;
+  }
+  .quiz-next {
+    margin-top: 1.5rem;
+    padding: 0.7rem 2rem;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    cursor: pointer;
+    display: none;
+    transition: all 0.2s;
+  }
+  .quiz-next:hover { box-shadow: 0 4px 20px var(--glow-r); }
+  .quiz-progress {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 1.5rem;
+  }
+  .q-dot {
+    width: 8px; height: 8px;
+    background: var(--border);
+    border-radius: 50%;
+    transition: all 0.3s;
+  }
+  .q-dot.done { background: var(--kafka); }
+  .q-dot.current { background: var(--accent); }
+
+  /* ── FOOTER ── */
+  footer {
+    text-align: center;
+    padding: 4rem 2rem;
+    border-top: 1px solid var(--border);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+  footer span { color: var(--accent); }
+
+  /* ── NAV ── */
+  nav {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 100;
+    background: rgba(5,5,8,0.9);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem 2rem;
+  }
+  .nav-brand {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.3rem;
+    color: var(--text);
+    letter-spacing: 2px;
+  }
+  .nav-brand span { color: var(--accent); }
+  .nav-links {
+    display: flex;
+    gap: 1.5rem;
+    list-style: none;
+  }
+  .nav-links a {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-decoration: none;
+    letter-spacing: 1px;
+    transition: color 0.2s;
+  }
+  .nav-links a:hover { color: var(--kafka); }
+
+  /* ── DIVIDERS ── */
+  .section-divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 0 2rem;
+  }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--accent); }
+
+  /* PULSE */
+  @keyframes pulse {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.5; }
+  }
+  .pulse { animation: pulse 2s infinite; }
+
+  /* ── LOG FEED ── */
+  .log-feed {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    padding: 0.8rem;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.6rem;
+    color: var(--muted);
+    max-height: 90px;
+    overflow-y: auto;
+    line-height: 1.8;
+    margin-top: 1rem;
+  }
+  .log-entry { color: var(--kafka); }
+  .log-entry.warn { color: var(--gold); }
+  .log-entry.err { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand"><span>KAFKA</span> × NETFLIX</div>
+  <ul class="nav-links">
+    <li><a href="#architecture">Architecture</a></li>
+    <li><a href="#simulation">Simulation</a></li>
+    <li><a href="#topics">Topics</a></li>
+    <li><a href="#comparison">Kafka vs RabbitMQ</a></li>
+    <li><a href="#quiz">Quiz</a></li>
+  </ul>
+</nav>
+
+<!-- HERO -->
+<div id="hero">
+  <div class="grid-bg"></div>
+  <div class="hero-badge">⚡ Interactive Explainer — Beginners to Advanced</div>
+  <h1 class="hero-title">
+    10 LAKH USERS.<br>
+    <span>EK MOVIE.</span>
+    <em>ZERO BUFFERING.</em>
+  </h1>
+  <p class="hero-sub">
+    Netflix pe ek saath laakho log same movie kaise dekhte hain bina lag ke?
+    Answer hai — <strong style="color:var(--kafka)">Apache Kafka</strong>.
+    Yahan samjho — visually, interactively.
+  </p>
+  <div class="hero-cta">
+    <a class="btn btn-primary" href="#architecture">Architecture Samjho →</a>
+    <a class="btn btn-outline" href="#simulation">Live Simulation Dekho</a>
+  </div>
+  <div class="scroll-hint">▼ SCROLL TO EXPLORE</div>
+</div>
+
+<!-- THE PROBLEM -->
+<section>
+  <div class="section-label">// THE PROBLEM</div>
+  <h2 class="section-title">Ek second mein <span>kya hota hai</span> Netflix pe?</h2>
+  <p style="color:var(--muted);font-size:0.9rem;max-width:600px;line-height:1.7">
+    Imagine karo — sirf 1 second mein Netflix pe yeh sab events fire hote hain. Inhe handle karna padta hai — real-time, without dropping a single event.
+  </p>
+  <div class="problem-grid">
+    <div class="p-card">
+      <div class="icon">▶️</div>
+      <h3>PLAY EVENTS</h3>
+      <p>Har baar koi video play karta hai, ek event fire hota hai. Peak pe 700B+ messages/day.</p>
+    </div>
+    <div class="p-card">
+      <div class="icon">🧠</div>
+      <h3>RECOMMENDATIONS</h3>
+      <p>Tumhara watch history → ML model → "Tumhe yeh pasand aayega" — sab real-time.</p>
+    </div>
+    <div class="p-card">
+      <div class="icon">🔴</div>
+      <h3>ERROR LOGS</h3>
+      <p>Koi crash? Koi buffering? Engineering team ko milliseconds mein alert jaana chahiye.</p>
+    </div>
+    <div class="p-card">
+      <div class="icon">💳</div>
+      <h3>BILLING</h3>
+      <p>Plan upgrade? Payment? Yeh events billing service ko immediately reach karni chahiye.</p>
+    </div>
+    <div class="p-card">
+      <div class="icon">📊</div>
+      <h3>ANALYTICS</h3>
+      <p>Netflix jaanta hai tune exactly kitne seconds me skip kiya. Sab Kafka se aata hai.</p>
+    </div>
+    <div class="p-card">
+      <div class="icon">🌐</div>
+      <h3>CDN ROUTING</h3>
+      <p>Tumhare nearest server se video serve karne ka decision bhi event-driven hota hai.</p>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- ARCHITECTURE -->
+<section id="architecture">
+  <div class="section-label">// KAFKA ARCHITECTURE</div>
+  <h2 class="section-title">Kaise kaam karta hai <span>Kafka?</span></h2>
+  <p style="color:var(--muted);font-size:0.9rem;max-width:600px;line-height:1.7;margin-bottom:1rem">
+    Neeche har component pe click karo — us component ke baare mein detail mein samjho.
+  </p>
+  <div class="arch-wrapper">
+    <div class="arch-title">// CLICK ANY NODE TO LEARN MORE</div>
+    <div class="flow-diagram" id="flowDiagram">
+      <div class="flow-node" id="node-producer" onclick="selectNode('producer')">
+        <div class="flow-box">
+          <div class="node-icon">📱</div>
+          <div class="node-label">PRODUCER</div>
+          <div class="node-name">Netflix App</div>
+        </div>
+      </div>
+      <div class="flow-arrow" id="arrow-1"></div>
+      <div class="flow-node" id="node-topic" onclick="selectNode('topic')">
+        <div class="flow-box">
+          <div class="node-icon">📂</div>
+          <div class="node-label">TOPIC</div>
+          <div class="node-name">Event Channel</div>
+        </div>
+      </div>
+      <div class="flow-arrow" id="arrow-2"></div>
+      <div class="flow-node" id="node-broker" onclick="selectNode('broker')">
+        <div class="flow-box">
+          <div class="node-icon">🖥️</div>
+          <div class="node-label">BROKER</div>
+          <div class="node-name">Kafka Server</div>
+        </div>
+      </div>
+      <div class="flow-arrow" id="arrow-3"></div>
+      <div class="flow-node" id="node-partition" onclick="selectNode('partition')">
+        <div class="flow-box">
+          <div class="node-icon">🗂️</div>
+          <div class="node-label">PARTITION</div>
+          <div class="node-name">Parallel Lanes</div>
+        </div>
+      </div>
+      <div class="flow-arrow" id="arrow-4"></div>
+      <div class="flow-node" id="node-consumer" onclick="selectNode('consumer')">
+        <div class="flow-box">
+          <div class="node-icon">⚙️</div>
+          <div class="node-label">CONSUMER</div>
+          <div class="node-name">Microservices</div>
+        </div>
+      </div>
+    </div>
+    <div class="info-panel" id="infoPanel">
+      <h4>👆 KISI BHI NODE PE CLICK KARO</h4>
+      <p>Producer se Consumer tak — Kafka ka poora flow samjhne ke liye upar kisi bhi box pe click karo.</p>
+    </div>
+    <div class="log-feed" id="logFeed">
+      <div>> Kafka explainer initialized...</div>
+      <div>> Click any node above to start learning</div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- SIMULATION -->
+<section id="simulation">
+  <div class="section-label">// LIVE SIMULATION</div>
+  <h2 class="section-title">Real-time <span>Netflix simulation</span></h2>
+  <p style="color:var(--muted);font-size:0.9rem;max-width:600px;line-height:1.7">
+    START dabao — aur dekho kaise 50 users ke events Kafka ke through microservices tak pahunchte hain.
+  </p>
+  <div class="sim-container">
+    <div class="sim-controls">
+      <button class="sim-btn start" id="startBtn" onclick="startSimulation()">▶ START SIMULATION</button>
+      <button class="sim-btn reset" onclick="resetSimulation()">↺ RESET</button>
+      <span class="user-count-display" id="userCountDisplay">USERS ACTIVE: 0</span>
+    </div>
+
+    <div class="sim-stage">
+      <!-- Users -->
+      <div class="sim-column">
+        <div class="sim-col-title">👥 USERS (50)</div>
+        <div class="users-grid" id="usersGrid"></div>
+        <div style="margin-top:0.8rem;font-family:'Space Mono',monospace;font-size:0.6rem;color:var(--muted)">
+          Each dot = 1 user watching Netflix
+        </div>
+      </div>
+
+      <!-- Kafka Topic -->
+      <div class="sim-column">
+        <div class="sim-col-title">⚡ KAFKA TOPIC: playback-events</div>
+        <div class="topic-visual" id="topicVisual">
+          <div class="partition-row">
+            <span class="partition-label">PARTITION 0</span>
+            <div class="partition-slots" id="part0"></div>
+          </div>
+          <div class="partition-row">
+            <span class="partition-label">PARTITION 1</span>
+            <div class="partition-slots" id="part1"></div>
+          </div>
+          <div class="partition-row">
+            <span class="partition-label">PARTITION 2</span>
+            <div class="partition-slots" id="part2"></div>
+          </div>
+        </div>
+        <div style="margin-top:0.8rem;font-family:'Space Mono',monospace;font-size:0.6rem;color:var(--muted)">
+          Each block = 1 event message stored
+        </div>
+      </div>
+
+      <!-- Consumers -->
+      <div class="sim-column">
+        <div class="sim-col-title">⚙️ CONSUMERS</div>
+        <div class="consumer-list" id="consumerList"></div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-bar">
+      <div class="stat-item">
+        <span class="stat-value red" id="statEvents">0</span>
+        <span class="stat-label">EVENTS FIRED</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-value" id="statMessages">0</span>
+        <span class="stat-label">MESSAGES IN KAFKA</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-value" id="statConsumed">0</span>
+        <span class="stat-label">EVENTS CONSUMED</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-value red" id="statDropped">0</span>
+        <span class="stat-label">EVENTS DROPPED</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- TOPICS EXPLORER -->
+<section id="topics">
+  <div class="section-label">// NETFLIX KAFKA TOPICS</div>
+  <h2 class="section-title">Netflix ke real <span>Kafka topics</span></h2>
+  <p style="color:var(--muted);font-size:0.9rem;max-width:600px;line-height:1.7">
+    Netflix actually inhe use karta hai production mein. Click karke explore karo.
+  </p>
+  <div class="topics-grid" id="topicsGrid"></div>
+</section>
+
+<hr class="section-divider">
+
+<!-- COMPARISON -->
+<section id="comparison">
+  <div class="section-label">// KAFKA VS RABBITMQ</div>
+  <h2 class="section-title">Dono alag hain — <span>kab kya use karein?</span></h2>
+  <div class="compare-table">
+    <div class="compare-header">FEATURE</div>
+    <div class="compare-header kafka-col">⚡ APACHE KAFKA</div>
+    <div class="compare-header rabbit-col">🐰 RABBITMQ</div>
+
+    <div class="compare-cell feature">Model</div>
+    <div class="compare-cell kafka-val">Pull-based (Consumer reads apni speed pe)</div>
+    <div class="compare-cell rabbit-val">Push-based (Queue khud bhejti hai)</div>
+
+    <div class="compare-cell feature">Scale</div>
+    <div class="compare-cell kafka-val">Trillion+ messages/day (Netflix, LinkedIn)</div>
+    <div class="compare-cell rabbit-val">Thousands to millions/day — moderate scale</div>
+
+    <div class="compare-cell feature">Message Storage</div>
+    <div class="compare-cell kafka-val">Disk pe store — replay possible hai</div>
+    <div class="compare-cell rabbit-val">Delete after consume — no replay by default</div>
+
+    <div class="compare-cell feature">Use Case</div>
+    <div class="compare-cell kafka-val">Event streaming, logs, analytics, real-time</div>
+    <div class="compare-cell rabbit-val">Task queues, job processing, RPC calls</div>
+
+    <div class="compare-cell feature">Complexity</div>
+    <div class="compare-cell kafka-val">High — brokers, partitions, ZooKeeper/KRaft</div>
+    <div class="compare-cell rabbit-val">Lower — simpler setup, AMQP protocol</div>
+
+    <div class="compare-cell feature">Netflix Use Karta Hai?</div>
+    <div class="compare-cell kafka-val">✅ Yes — core infrastructure</div>
+    <div class="compare-cell rabbit-val">❌ Netflix scale ke liye kaffi nahi</div>
+
+    <div class="compare-cell feature">Tera Project Ke Liye</div>
+    <div class="compare-cell kafka-val">Jab data stream karna ho, scale karana ho</div>
+    <div class="compare-cell rabbit-val">Jab simple background jobs run karni ho</div>
+  </div>
+</section>
+
+<hr class="section-divider">
+
+<!-- QUIZ -->
+<section id="quiz">
+  <div class="section-label">// TEST YOUR KNOWLEDGE</div>
+  <h2 class="section-title">Kitna samjha? <span>Quiz lo.</span></h2>
+  <div class="quiz-card" id="quizCard"></div>
+</section>
+
+<footer>
+  <div style="font-family:'Bebas Neue',sans-serif;font-size:2rem;margin-bottom:0.5rem">
+    <span>KAFKA</span> × NETFLIX
+  </div>
+  <div>Built for CodeSpectra With SuryanshSK — Kafka vs RabbitMQ Deep Dive Video</div>
+  <div style="margin-top:0.5rem">Comment <span>NETFLIX</span> on the video — link DM mein aayegi ⚡</div>
+</footer>
+
+<script>
+// ─── NODE INFO DATA ───
+const nodeData = {
+  producer: {
+    title: "PRODUCER — Event Bhejne Wala",
+    text: "Producer wo service hai jo Kafka ko events bhejti hai. Netflix mein — jab bhi tu video play karta hai, pause karta hai, ya search karta hai — Netflix ka frontend/backend Producer ban jaata hai. Woh ek event create karta hai aur usse Kafka Topic mein bhej deta hai. Kafka ko yeh nahi pata kaun consume karega — Producer ka kaam bas bhejte rehna hai.",
+    log: ["> User presses PLAY on 'Wednesday S2E1'","> Producer fires: {event:'play', userId:'u_8823', title:'wednesday', ts:1720000000}","> Message sent to topic: 'playback-events'"]
+  },
+  topic: {
+    title: "TOPIC — Event ka Category/Channel",
+    text: "Topic ek category hai jisme related events store hote hain. Jaise ek folder. Netflix ke paas hote hain: 'playback-events', 'error-logs', 'billing-events', 'recommendation-signals'. Producer ek specific topic mein likhta hai, Consumer usi topic se padhta hai. Topic ke andar aur bhi lanes hoti hain — unhe Partitions kehte hain.",
+    log: ["> Topic: 'playback-events' receiving message","> Routing to Partition 2 (hash of userId)","> Message stored at offset: 4,839,201"]
+  },
+  broker: {
+    title: "BROKER — Kafka Ka Server",
+    text: "Broker Kafka ka actual server hai jo messages store aur serve karta hai. Netflix ke paas hundreds of Kafka brokers hain. Agar ek broker fail ho jaye, dusra le leta hai kaam — ise Replication kehte hain. Broker ensure karta hai koi message kabhi lost na ho. Real deal: Netflix 700 billion messages/day handle karta hai through multiple brokers.",
+    log: ["> Broker-1 received message","> Replicating to Broker-2, Broker-3 (replication factor: 3)","> Durability confirmed — message won't be lost"]
+  },
+  partition: {
+    title: "PARTITION — Parallel Lanes for Scale",
+    text: "Partition ek topic ko alag alag lanes mein split karta hai. Har partition independently kaam karta hai — matlab multiple consumers ek saath alag partitions se padh sakte hain. Agar Netflix ke paas 100 partitions hain, to 100 consumers simultaneously padh sakte hain — yahi hai Kafka ka superpower. Scale karo jitna chahiye.",
+    log: ["> playback-events topic has 128 partitions","> Partition 0: consumers C1-group-A, C1-group-B","> Partition 1: consumers C2-group-A, C2-group-B","> Parallel processing at full speed ⚡"]
+  },
+  consumer: {
+    title: "CONSUMER — Event Padhne Wali Services",
+    text: "Consumer wo microservice hai jo Kafka se events padhti hai — apni speed pe, apne time pe (pull-based). Netflix mein: Recommendation Service padhti hai watch events, Error Monitoring Service padhti hai crash events, Billing Service padhti hai payment events. Sabse important — ek slow consumer doosre consumers ko affect nahi karta. Decoupled architecture!",
+    log: ["> Recommendation Service consuming from playback-events","> Processing: userId u_8823 watched 'wednesday'","> Updating user preference model...","> Next recommendation queued: 'Stranger Things' ✓"]
+  }
+};
+
+function selectNode(id) {
+  document.querySelectorAll('.flow-node').forEach(n => n.classList.remove('active'));
+  document.querySelectorAll('.flow-arrow').forEach(a => a.classList.remove('active'));
+  document.getElementById('node-' + id).classList.add('active');
+
+  const nodeOrder = ['producer','topic','broker','partition','consumer'];
+  const idx = nodeOrder.indexOf(id);
+  for(let i = 0; i < idx; i++) {
+    document.getElementById('arrow-' + (i+1)).classList.add('active');
+    document.getElementById('node-' + nodeOrder[i]).classList.add('active');
+  }
+
+  const d = nodeData[id];
+  document.getElementById('infoPanel').innerHTML =
+    `<h4>${d.title}</h4><p>${d.text}</p>`;
+
+  const feed = document.getElementById('logFeed');
+  feed.innerHTML = d.log.map(l => `<div class="log-entry">${l}</div>`).join('');
+  feed.scrollTop = feed.scrollHeight;
+}
+
+// ─── SIMULATION ───
+let simInterval = null;
+let simRunning = false;
+let eventsCount = 0, msgCount = 0, consumedCount = 0;
+
+const consumers = [
+  {name:"recommendation-svc", icon:"🧠"},
+  {name:"error-monitor", icon:"🔴"},
+  {name:"billing-service", icon:"💳"},
+  {name:"analytics-svc", icon:"📊"},
+  {name:"cdn-router", icon:"🌐"}
+];
+
+function buildSim() {
+  // Users
+  const grid = document.getElementById('usersGrid');
+  grid.innerHTML = '';
+  for(let i=0;i<50;i++){
+    const d = document.createElement('div');
+    d.className = 'user-dot';
+    d.id = 'u'+i;
+    grid.appendChild(d);
+  }
+  // Partitions
+  for(let p=0;p<3;p++){
+    const el = document.getElementById('part'+p);
+    el.innerHTML = '';
+    for(let s=0;s<8;s++){
+      const slot = document.createElement('div');
+      slot.className = 'msg-slot';
+      slot.id = `p${p}s${s}`;
+      el.appendChild(slot);
+    }
+  }
+  // Consumers
+  const cl = document.getElementById('consumerList');
+  cl.innerHTML = consumers.map((c,i) =>
+    `<div class="consumer-item" id="cons${i}">
+      <div class="consumer-dot"></div>
+      <span>${c.icon} ${c.name}</span>
+    </div>`
+  ).join('');
+}
+
+function resetSimulation() {
+  clearInterval(simInterval);
+  simRunning = false;
+  eventsCount = 0; msgCount = 0; consumedCount = 0;
+  document.getElementById('startBtn').textContent = '▶ START SIMULATION';
+  document.getElementById('statEvents').textContent = '0';
+  document.getElementById('statMessages').textContent = '0';
+  document.getElementById('statConsumed').textContent = '0';
+  document.getElementById('statDropped').textContent = '0';
+  document.getElementById('userCountDisplay').textContent = 'USERS ACTIVE: 0';
+  buildSim();
+}
+
+let partSlots = [0,0,0];
+
+function startSimulation() {
+  if(simRunning){ clearInterval(simInterval); simRunning=false; document.getElementById('startBtn').textContent='▶ START SIMULATION'; return; }
+  simRunning = true;
+  document.getElementById('startBtn').textContent = '⏸ PAUSE';
+  let tick = 0;
+
+  simInterval = setInterval(() => {
+    tick++;
+    // activate random users
+    const activeUsers = Math.min(50, Math.floor(tick * 2.5));
+    document.getElementById('userCountDisplay').textContent = `USERS ACTIVE: ${activeUsers}`;
+    for(let i=0;i<activeUsers;i++){
+      const dot = document.getElementById('u'+i);
+      if(dot && Math.random()>0.3) dot.classList.add('active');
+    }
+    eventsCount += Math.floor(Math.random()*8)+3;
+    document.getElementById('statEvents').textContent = eventsCount;
+
+    // fill partition slots
+    const p = tick % 3;
+    if(partSlots[p] < 8){
+      const slot = document.getElementById(`p${p}s${partSlots[p]}`);
+      if(slot){ slot.classList.add('filled'); slot.textContent='E'; }
+      partSlots[p]++;
+      msgCount++;
+      document.getElementById('statMessages').textContent = msgCount;
+    }
+
+    // activate consumers
+    consumers.forEach((_,i) => {
+      const el = document.getElementById('cons'+i);
+      if(el && Math.random()>0.4) el.classList.add('active');
+      else if(el && Math.random()>0.7) el.classList.remove('active');
+    });
+
+    consumedCount += Math.floor(Math.random()*5)+1;
+    document.getElementById('statConsumed').textContent = consumedCount;
+
+    if(tick >= 20){ clearInterval(simInterval); simRunning=false; document.getElementById('startBtn').textContent='▶ RESTART'; }
+  }, 400);
+}
+
+buildSim();
+
+// ─── TOPICS EXPLORER ───
+const topicsData = [
+  {
+    emoji:"▶️", name:"playback-events",
+    desc:"Har play, pause, seek ka event",
+    detail:"Jab bhi koi Netflix pe video play karta hai, pause karta hai, ya forward/backward karta hai — yeh sab events is topic mein jaate hain. Netflix ka recommendation engine in events ko consume karta hai aur real-time mein user preferences update karta hai.",
+    example:`{
+  "event": "play",
+  "userId": "u_882301",
+  "title": "Wednesday",
+  "season": 2,
+  "episode": 1,
+  "quality": "4K",
+  "device": "SmartTV",
+  "timestamp": 1720000001
+}`
+  },
+  {
+    emoji:"🧠", name:"recommendation-signals",
+    desc:"ML model ke liye training data",
+    detail:"Yeh topic recommendation engine ke liye signals store karta hai — kitna dekha, kab skip kiya, kya search kiya. Machine learning models continuously in events se seekhte hain. Isliye Netflix tumhe exactly woh recommend karta hai jo tum dekhoge.",
+    example:`{
+  "userId": "u_882301",
+  "watched_pct": 87,
+  "genre": "thriller",
+  "language": "en",
+  "skipped_intro": true,
+  "binge_signal": true
+}`
+  },
+  {
+    emoji:"🔴", name:"error-logs",
+    desc:"Crash aur buffering alerts",
+    detail:"Koi bhi error — playback fail, buffering, API crash — is topic mein jaata hai. Monitoring service is topic ko consume karti hai aur real-time dashboards update hote hain. Agar ek region mein suddenly bahut errors aane lagte hain, on-call engineer ko turant alert jaata hai.",
+    example:`{
+  "type": "PLAYBACK_STALL",
+  "userId": "u_991122",
+  "region": "ap-south-1",
+  "bufferSize": 0,
+  "bitrate": 0,
+  "errorCode": "NET_5003"
+}`
+  },
+  {
+    emoji:"💳", name:"billing-events",
+    desc:"Payment aur subscription changes",
+    detail:"Plan upgrade, downgrade, payment success/failure — sab yahan aata hai. Billing service is topic se events consume karke user ka subscription status update karti hai. Critical event hai isliye replication factor high hota hai — koi message drop nahi hona chahiye.",
+    example:`{
+  "event": "PLAN_UPGRADE",
+  "userId": "u_445566",
+  "from": "standard",
+  "to": "premium_4k",
+  "amount": 649,
+  "currency": "INR"
+}`
+  },
+  {
+    emoji:"📊", name:"viewing-analytics",
+    desc:"Business intelligence ke liye data",
+    detail:"Kon sa show kaun se region mein popular hai, kab most users active hain, konsi device pe ziada Netflix dekha jaata hai — yeh sab analytics Kafka through flow hota hai. Netflix ke product decisions (kaunsi original series banao) inhi signals pe based hote hain.",
+    example:`{
+  "show": "Sacred Games",
+  "region": "IN",
+  "viewers_peak": 2847291,
+  "avg_watch_time": 3420,
+  "completion_rate": 0.73
+}`
+  },
+  {
+    emoji:"🌐", name:"cdn-routing-events",
+    desc:"Video delivery optimization",
+    detail:"Netflix ke paas duniya bhar mein servers hain (Open Connect). Jab tum video play karte ho, ek event fire hota hai jo CDN routing service ko batata hai — 'Is user ko kaun sa nearest server serve karega'. Real-time latency data bhi is topic mein flow karta hai.",
+    example:`{
+  "userId": "u_882301",
+  "isp": "Jio",
+  "region": "Delhi",
+  "assignedEdge": "maa-edge-01",
+  "latencyMs": 12,
+  "cdnScore": 0.97
+}`
+  }
+];
+
+const topicsGrid = document.getElementById('topicsGrid');
+topicsData.forEach((t, i) => {
+  const card = document.createElement('div');
+  card.className = 'topic-card';
+  card.id = 'topic'+i;
+  card.innerHTML = `
+    <div class="topic-header">
+      <span class="topic-emoji">${t.emoji}</span>
+      <div>
+        <span class="topic-name">${t.name}</span>
+        <div class="topic-desc">${t.desc}</div>
+      </div>
+    </div>
+    <div class="topic-detail">
+      <p>${t.detail}</p>
+      <div class="event-example">${t.example}</div>
+    </div>
+  `;
+  card.onclick = () => {
+    const wasExpanded = card.classList.contains('expanded');
+    document.querySelectorAll('.topic-card').forEach(c => c.classList.remove('expanded'));
+    if(!wasExpanded) card.classList.add('expanded');
+  };
+  topicsGrid.appendChild(card);
+});
+
+// ─── QUIZ ───
+const quizData = [
+  {
+    q: "Netflix pe ek user video play karta hai — Kafka mein yeh kaun create karta hai event?",
+    opts: ["Consumer","Broker","Producer","Partition"],
+    ans: 2,
+    fb: "Sahi! Netflix ka application/backend Producer hai. Jab bhi koi action hota hai (play, pause, search), Producer us event ko create karke Kafka Topic mein bhejta hai."
+  },
+  {
+    q: "Kafka pull-based hai — iska kya matlab?",
+    opts: [
+      "Kafka consumers ko force karta hai data padhne ke liye",
+      "Consumer khud apni speed pe Kafka se data pull karta hai",
+      "Producer data push karta hai consumers ke paas directly",
+      "Broker decide karta hai kab consumer ko data milega"
+    ],
+    ans: 1,
+    fb: "Bilkul sahi! Pull-based matlab — consumer control mein hai. Woh apni speed se padhega, chahe baaqi consumers kitne bhi slow ho. Yahi Kafka ko decoupled banata hai."
+  },
+  {
+    q: "Kafka mein 'Partition' kyon important hai?",
+    opts: [
+      "Messages encrypt karne ke liye",
+      "Data backup ke liye only",
+      "Parallel processing enable karne ke liye — multiple consumers ek saath padh sakein",
+      "Topics ko delete karne ke liye"
+    ],
+    ans: 2,
+    fb: "Excellent! Partitions ka kaam parallelism hai. Agar topic ke 100 partitions hain, toh 100 consumers simultaneously kaam kar sakte hain — yahi Kafka ki scalability ka raaz hai."
+  },
+  {
+    q: "RabbitMQ aur Kafka mein kya fark hai message storage ke mamle mein?",
+    opts: [
+      "Dono ek jaisi storage use karte hain",
+      "Kafka sirf RAM mein store karta hai",
+      "RabbitMQ bhi disk pe store karta hai replay ke liye",
+      "RabbitMQ message delete karta hai consume ke baad; Kafka disk pe rakhta hai replay ke liye"
+    ],
+    ans: 3,
+    fb: "Perfect! RabbitMQ by default message delete kar deta hai consume ke baad. Kafka disk pe store karta hai — matlab tum purana data replay kar sakte ho! Netflix ke liye yeh crucial hai — analytics aur debugging ke liye."
+  },
+  {
+    q: "Netflix ke liye RabbitMQ use karna kyun practical nahi hoga?",
+    opts: [
+      "RabbitMQ open source nahi hai",
+      "RabbitMQ mein authentication nahi hota",
+      "RabbitMQ Netflix scale (700B+ messages/day) handle nahi kar sakta efficiently",
+      "RabbitMQ sirf Java mein kaam karta hai"
+    ],
+    ans: 2,
+    fb: "Correct! RabbitMQ ek chhoti-se-medium scale ke liye excellent hai, lekin Netflix jaisi company ke trillion+ messages/day ke liye Kafka ka distributed, partitioned architecture zaroori hai."
+  }
+];
+
+let currentQ = 0, score = 0;
+
+function renderQuiz() {
+  if(currentQ >= quizData.length){
+    document.getElementById('quizCard').innerHTML = `
+      <div style="text-align:center;padding:2rem">
+        <div style="font-family:'Bebas Neue',sans-serif;font-size:5rem;color:var(--kafka)">${score}/${quizData.length}</div>
+        <div style="font-family:'Space Mono',monospace;color:var(--muted);font-size:0.8rem;margin-bottom:1.5rem">
+          ${score === quizData.length ? "PERFECT SCORE! Kafka samjh gaya tu 🔥" :
+            score >= 3 ? "Achha score! Video zaroor dekh — aur improve hoga" :
+            "Keep learning! Detailed video dekh for clarity"}
+        </div>
+        <button onclick="currentQ=0;score=0;renderQuiz()" class="btn btn-primary">RESTART QUIZ</button>
+      </div>
+    `;
+    return;
+  }
+  const q = quizData[currentQ];
+  const letters = ['A','B','C','D'];
+  const progress = quizData.map((_,i) =>
+    `<div class="q-dot ${i<currentQ?'done':i===currentQ?'current':''}"></div>`
+  ).join('');
+
+  document.getElementById('quizCard').innerHTML = `
+    <div class="quiz-progress">${progress}</div>
+    <div class="quiz-q">
+      <span class="q-num">Q${currentQ+1}</span>
+      ${q.q}
+    </div>
+    <div class="quiz-options">
+      ${q.opts.map((o,i) => `
+        <button class="quiz-opt" onclick="answerQ(${i})" id="opt${i}">
+          <span class="opt-letter">${letters[i]}</span>
+          ${o}
+        </button>
+      `).join('')}
+    </div>
+    <div class="quiz-feedback" id="quizFb">${q.fb}</div>
+    <button class="quiz-next" id="quizNext" onclick="nextQ()">${currentQ<quizData.length-1?'NEXT QUESTION →':'SEE RESULTS'}</button>
+  `;
+}
+
+function answerQ(idx) {
+  const q = quizData[currentQ];
+  document.querySelectorAll('.quiz-opt').forEach(b => b.disabled = true);
+  document.getElementById('opt'+idx).classList.add(idx===q.ans?'correct':'wrong');
+  if(idx!==q.ans) document.getElementById('opt'+q.ans).classList.add('correct');
+  if(idx===q.ans) score++;
+  document.getElementById('quizFb').style.display = 'block';
+  document.getElementById('quizNext').style.display = 'inline-block';
+}
+
+function nextQ() {
+  currentQ++;
+  renderQuiz();
+}
+
+renderQuiz();
+</script>
+</body>
+</html>
